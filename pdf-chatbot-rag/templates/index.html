@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PDF‑Chatbot (OpenAI)</title>
+    <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+    <div class="container">
+        <h1>📄 PDF‑Chatbot (OpenAI)</h1>
+        <div class="upload-section">
+            <input type="file" id="pdfInput" accept="application/pdf" />
+            <button id="uploadBtn">Upload PDF</button>
+            <p id="uploadStatus"></p>
+        </div>
+        <div class="chat-section">
+            <div id="chatLog" class="chat-log"></div>
+            <div class="input-group">
+                <input type="text" id="userMessage" placeholder="Ask a question..." />
+                <button id="sendBtn">Send</button>
+            </div>
+        </div>
+    </div>
+    <script src="/static/script.js"></script>
+</body>
+</html>

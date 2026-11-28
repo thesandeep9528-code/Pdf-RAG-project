@@ -1,0 +1,6 @@
+streamlit
+langchain-openai
+langchain-classic
+chromadb
+openai
+python-dotenv
