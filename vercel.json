@@ -2,14 +2,14 @@
   "version": 2,
   "builds": [
     {
-      "src": "pdf-chatbot-rag/app.py",
-      "use": "@vercel/python"
+      "src": "Dockerfile",
+      "use": "@vercel/docker"
     }
   ],
   "routes": [
     {
       "src": "/(.*)",
-      "dest": "pdf-chatbot-rag/app.py"
+      "dest": "/"
     }
   ]
 }
