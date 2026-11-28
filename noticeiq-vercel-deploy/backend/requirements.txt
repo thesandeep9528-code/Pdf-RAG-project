@@ -1,0 +1,9 @@
+# requirements for backend FastAPI wrapper
+fastapi>=0.103.0
+uvicorn[standard]>=0.23.0
+python-dotenv>=1.0.0
+langchain-core>=0.0.330
+langchain-openai>=0.0.5
+langchain-classic>=0.0.10
+chromadb>=0.4.14
+pydantic>=2.5.2
