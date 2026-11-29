@@ -71,13 +71,22 @@ st.markdown(
         .pdf-pill, .welcome_card {
             font-size: 0.9rem !important;
         }
-        .stSidebar .col-title, .stSidebar .col-del {
-            width: 100% !important;
-        }
         .stButton > button {
             width: 100% !important;
         }
     }
+    /* ---- Compact chat-history rows ---- */
+    /* Each chat-history row: show ⋮ only on hover (desktop) */
+    .chat-hist-row { position: relative; }
+    .chat-hist-row .menu-col { opacity: 0; transition: opacity 0.15s; }
+    .chat-hist-row:hover .menu-col { opacity: 1; }
+    /* On touch devices the ⋮ is always visible (no hover) */
+    @media (hover: none) {
+        .chat-hist-row .menu-col { opacity: 1; }
+    }
+    /* Compact padding for sidebar popover delete button */
+    .del-confirm-box { padding: 0.5rem; }
+    .del-confirm-box p { margin: 0 0 0.5rem 0; font-size: 0.85rem; }
     </style>
     """,
     unsafe_allow_html=True,
@@ -522,8 +531,9 @@ with st.sidebar:
         title = sess.get("title") or DEFAULT_NEW_TITLE
         is_active = cid == st.session_state.current_chat_id
         btn_type = "primary" if is_active else "secondary"
-        # Layout: title button + delete button side by side
-        col_title, col_del = st.columns([0.85, 0.15], gap="small")
+
+        # Compact row: chat title + tiny popover menu
+        col_title, col_menu = st.columns([0.88, 0.12], gap="small")
         with col_title:
             if st.button(f"💬 {title}", key=f"hist_{cid}", type=btn_type, use_container_width=True):
                 if not is_active:
@@ -531,25 +541,32 @@ with st.sidebar:
                     st.query_params["chat"] = cid
                     save_persisted_store(st.session_state.chat_sessions, cid)
                     st.rerun()
-        with col_del:
-            if st.button("✖", key=f"del_hist_{cid}", help="Delete this conversation"):
-                # Remove the chat session
-                del st.session_state.chat_sessions[cid]
-                # If the deleted chat was current, pick another
-                if st.session_state.current_chat_id == cid:
-                    if st.session_state.chat_sessions:
-                        new_id = max(
-                            st.session_state.chat_sessions,
-                            key=lambda c: st.session_state.chat_sessions[c].get("updated_at", 0),
-                        )
-                        st.session_state.current_chat_id = new_id
-                        st.query_params["chat"] = new_id
-                    else:
-                        new_id = create_new_session()
-                        st.session_state.current_chat_id = new_id
-                        st.query_params["chat"] = new_id
-                save_persisted_store(st.session_state.chat_sessions, st.session_state.current_chat_id)
-                st.rerun()
+        with col_menu:
+            # Popover acts as contextual menu (click/tap to open)
+            with st.popover("⋮", use_container_width=True):
+                st.markdown(f"**Delete** _{title}_?")
+                c1, c2 = st.columns(2)
+                with c1:
+                    if st.button("🗑 Yes", key=f"cdel_{cid}", use_container_width=True):
+                        del st.session_state.chat_sessions[cid]
+                        if st.session_state.current_chat_id == cid:
+                            if st.session_state.chat_sessions:
+                                new_id = max(
+                                    st.session_state.chat_sessions,
+                                    key=lambda c: st.session_state.chat_sessions[c].get("updated_at", 0),
+                                )
+                                st.session_state.current_chat_id = new_id
+                                st.query_params["chat"] = new_id
+                            else:
+                                new_id = create_new_session()
+                                st.session_state.current_chat_id = new_id
+                                st.query_params["chat"] = new_id
+                        save_persisted_store(st.session_state.chat_sessions, st.session_state.current_chat_id)
+                        st.rerun()
+                with c2:
+                    if st.button("Cancel", key=f"ccan_{cid}", use_container_width=True):
+                        st.rerun()
+
 
 # -----------------------------------------------------------------------------
 # Main Chat Area
