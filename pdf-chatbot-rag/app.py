@@ -30,13 +30,8 @@ db.init_db()
 # -----------------------------------------------------------------------------
 # Custom logo preparation (resize to 32x32)
 # -----------------------------------------------------------------------------
-logo_src = Path(r"C:/Users/DELL/.gemini/antigravity/brain/0b595f73-38c4-4ce1-a536-3f568eba608f/.user_uploaded/media_1795869066756_3f9ee8ef.jpg")
 custom_logo_path = Path(__file__).resolve().parent / "static" / "logo_small.png"
-if not custom_logo_path.is_file():
-    if logo_src.is_file():
-        img = Image.open(logo_src).convert("RGBA")
-        img = img.resize((32, 32), Image.LANCZOS)
-        img.save(custom_logo_path)
+# Logo is pre-committed to static/; no local path dependency needed on the server.
 
 # -----------------------------------------------------------------------------
 st.set_page_config(
