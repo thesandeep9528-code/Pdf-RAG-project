@@ -1,3 +1,4 @@
+import base64
 import html
 import io
 import json
@@ -12,11 +13,16 @@ import pymupdf as fitz  # PyMuPDF (replaces legacy 'fitz' import)
 import PyPDF2
 import pytesseract
 import streamlit as st
+from docx import Document as DocxDocument
 from langchain_core.documents import Document
 from PIL import Image
+from pptx import Presentation
 
+from src import db
 from src.chat import ChatManager
 from src.config import Config
+
+db.init_db()
 
 # -----------------------------------------------------------------------------
 # Streamlit page configuration
@@ -75,24 +81,43 @@ st.markdown(
             width: 100% !important;
         }
     }
+    /* ---- Sidebar brand header (logo + title on one row) ---- */
+    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has(h2) {
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 0.5rem !important;
+        margin-bottom: 0.6rem !important;
+    }
+    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has(h2) > [data-testid="stColumn"]:first-child:not(:only-child) {
+        flex: 0 0 36px !important;
+        min-width: 36px !important;
+        width: 36px !important;
+    }
+    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has(h2) > [data-testid="stColumn"]:last-child:not(:first-child) {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        width: auto !important;
+        opacity: 1 !important;
+    }
     /* ---- Compact chat-history rows (desktop + mobile) ---- */
-    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]) {
+    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:not(:has(h2)):has(button[aria-label*="⋮"]),
+    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:not(:has(h2)):has([data-testid="stBaseButton-secondary"]) {
         flex-wrap: nowrap !important;
         align-items: center !important;
         gap: 0.2rem !important;
         margin-bottom: -0.35rem !important;
     }
-    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]) > [data-testid="stColumn"]:first-child {
+    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:not(:has(h2)) > [data-testid="stColumn"]:first-child:not(:only-child) {
         flex: 1 1 auto !important;
         min-width: 0 !important;
         width: auto !important;
     }
-    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]) > [data-testid="stColumn"]:last-child {
+    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:not(:has(h2)) > [data-testid="stColumn"]:last-child:not(:first-child) {
         flex: 0 0 32px !important;
         min-width: 32px !important;
         width: 32px !important;
     }
-    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]) .stButton > button {
+    section[data-testid="stSidebar"] .stButton > button {
         padding: 0.3rem 0.5rem !important;
         min-height: 2rem !important;
         justify-content: flex-start !important;
@@ -100,26 +125,26 @@ st.markdown(
         text-overflow: ellipsis !important;
         white-space: nowrap !important;
     }
-    section[data-testid="stSidebar"] [data-testid="stPopover"] > button {
+    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:not(:has(h2)) > [data-testid="stColumn"]:last-child:not(:first-child) .stButton > button {
         padding: 0.25rem 0.3rem !important;
-        min-height: 2rem !important;
+        justify-content: center !important;
         border: none !important;
         background: transparent !important;
     }
     /* Desktop: reveal ⋮ menu on hover or focus */
-    @media (hover: hover) {
-        section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]) > [data-testid="stColumn"]:last-child {
+    @media (hover: hover) and (min-width: 769px) {
+        section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:not(:has(h2)) > [data-testid="stColumn"]:last-child:not(:first-child) {
             opacity: 0;
             transition: opacity 0.15s ease;
         }
-        section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]):hover > [data-testid="stColumn"]:last-child,
-        section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]):focus-within > [data-testid="stColumn"]:last-child {
+        section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:not(:has(h2)):hover > [data-testid="stColumn"]:last-child:not(:first-child),
+        section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:not(:has(h2)):focus-within > [data-testid="stColumn"]:last-child:not(:first-child) {
             opacity: 1;
         }
     }
-    /* Touch devices: keep compact inline ⋮ accessible without extra row */
-    @media (hover: none) {
-        section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]) > [data-testid="stColumn"]:last-child {
+    /* Touch devices & mobile width: keep compact inline ⋮ accessible without extra row */
+    @media (hover: none), (max-width: 768px) {
+        section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:not(:has(h2)) > [data-testid="stColumn"]:last-child:not(:first-child) {
             opacity: 0.75;
         }
     }
@@ -141,7 +166,6 @@ elif os.name == "nt" and Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe").i
 # -----------------------------------------------------------------------------
 # Persistence & Constants
 # -----------------------------------------------------------------------------
-SESSIONS_FILE = Path(__file__).resolve().parent / "chat_sessions.json"
 MAX_PDF_BYTES = 200 * 1024 * 1024  # 200 MB limit
 DEFAULT_NEW_TITLE = "New Conversation"
 
@@ -176,63 +200,30 @@ def generate_chat_title(first_question: str) -> str:
 
 # Suggested questions shown on empty conversations (ChatGPT-style)
 SUGGESTED_QUESTIONS = [
-    "📄 Summarize my uploaded PDF",
+    "📄 Summarize my uploaded document",
     "📅 What are the important dates?",
     "📝 What is the exam schedule?",
     "🎓 What are the key instructions for students?",
 ]
 
 
-def load_persisted_store() -> dict:
-    """Load saved chat sessions from disk."""
-    if SESSIONS_FILE.exists():
-        try:
-            with open(SESSIONS_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, dict) and isinstance(data.get("sessions"), dict):
-                return data
-        except (OSError, json.JSONDecodeError):
-            pass
-    return {"active_chat_id": None, "sessions": {}}
-
-
-def save_persisted_store(sessions: dict, active_chat_id: str | None) -> None:
-    """Persist chat sessions to disk so they survive page refreshes."""
-    try:
-        payload = {"active_chat_id": active_chat_id, "sessions": sessions}
-        with open(SESSIONS_FILE, "w", encoding="utf-8") as f:
-            json.dump(payload, f, ensure_ascii=False, indent=2)
-    except OSError:
-        pass
-
-
-def create_new_session() -> str:
-    """Create a new empty conversation and return its ID."""
-    chat_id = str(uuid.uuid4())[:8]
-    st.session_state.chat_sessions[chat_id] = {
-        "title": DEFAULT_NEW_TITLE,
-        "messages": [],
-        "pdf_text": "",
-        "pdf_name": "",
-        "updated_at": time.time(),
-    }
+def create_new_session(user_id: str) -> str:
+    """Create a new empty conversation owned by user_id and return its ID."""
+    chat_id = db.create_conversation(user_id, DEFAULT_NEW_TITLE)
+    st.session_state.chat_sessions = db.list_user_conversations(user_id)
     st.session_state.current_chat_id = chat_id
     st.query_params["chat"] = chat_id
-    save_persisted_store(st.session_state.chat_sessions, chat_id)
     return chat_id
 
 
 # -----------------------------------------------------------------------------
-# Helper: extract text (PDF -> plain text, with OCR fallback)
+# Helper: extract text (PDF / DOCX / PPTX)
 # -----------------------------------------------------------------------------
-def extract_text_from_uploaded(file_bytes: bytes) -> tuple[str, str | None]:
-    """Return extracted text and optional error message.
-    Attempts fast text extraction with PyPDF2, then PyMuPDF text extraction,
-    and finally falls back to OCR for scanned/image PDFs.
-    """
-    if not file_bytes:
-        return "", "Uploaded PDF file is empty."
+SUPPORTED_EXTENSIONS = {".pdf", ".docx", ".pptx"}
 
+
+def _extract_pdf_text(file_bytes: bytes) -> tuple[str, str | None]:
+    """Return extracted text and optional error message for PDF bytes."""
     try:
         # 1. Fast plain-text extraction with PyPDF2
         try:
@@ -275,22 +266,105 @@ def extract_text_from_uploaded(file_bytes: bytes) -> tuple[str, str | None]:
         return "", f"Failed to read PDF: {e}"
 
 
-def build_context_docs(pdf_text: str, messages: list[dict]) -> list[Document]:
-    """Build context documents from PDF content (or conversational guidance) and chat history."""
+def _extract_docx_text(file_bytes: bytes) -> tuple[str, str | None]:
+    """Return extracted text and optional error message for DOCX bytes."""
+    try:
+        doc = DocxDocument(io.BytesIO(file_bytes))
+        parts: list[str] = []
+        for para in doc.paragraphs:
+            text = para.text.strip()
+            if text:
+                parts.append(text)
+        for table in doc.tables:
+            for row in table.rows:
+                row_cells = [cell.text.strip() for cell in row.cells if cell.text.strip()]
+                if row_cells:
+                    parts.append(" | ".join(row_cells))
+        extracted = "\n".join(parts)
+        if not extracted.strip():
+            return "", "No extractable text found in the uploaded DOCX file."
+        return extracted, None
+    except Exception as e:
+        return "", f"Failed to read DOCX: {e}"
+
+
+def _extract_pptx_text(file_bytes: bytes) -> tuple[str, str | None]:
+    """Return slide-ordered text with slide numbers for PPTX bytes."""
+    try:
+        prs = Presentation(io.BytesIO(file_bytes))
+        slide_sections: list[str] = []
+        for idx, slide in enumerate(prs.slides, start=1):
+            lines: list[str] = []
+            for shape in slide.shapes:
+                if shape.has_text_frame:
+                    for para in shape.text_frame.paragraphs:
+                        text = para.text.strip()
+                        if text:
+                            lines.append(text)
+                if shape.has_table:
+                    for row in shape.table.rows:
+                        row_cells = [cell.text.strip() for cell in row.cells if cell.text.strip()]
+                        if row_cells:
+                            lines.append(" | ".join(row_cells))
+            if slide.has_notes_slide and slide.notes_slide.notes_text_frame:
+                notes = slide.notes_slide.notes_text_frame.text.strip()
+                if notes:
+                    lines.append(f"[Speaker Notes] {notes}")
+            if lines:
+                slide_sections.append(f"--- Slide {idx} ---\n" + "\n".join(lines))
+        extracted = "\n\n".join(slide_sections)
+        if not extracted.strip():
+            return "", "No extractable text found in the uploaded PPTX file."
+        return extracted, None
+    except Exception as e:
+        return "", f"Failed to read PPTX: {e}"
+
+
+def extract_text_from_uploaded(file_bytes: bytes, file_name: str = "document.pdf") -> tuple[str, str | None]:
+    """Return extracted text and optional error message for PDF, DOCX, or PPTX files."""
+    if not file_bytes:
+        return "", "Uploaded file is empty."
+
+    ext = Path(file_name).suffix.lower() if file_name else ".pdf"
+    if ext not in SUPPORTED_EXTENSIONS:
+        return "", f"Unsupported file format '{ext or 'unknown'}'. Please upload a PDF, DOCX, or PPTX file."
+
+    if ext == ".pdf":
+        return _extract_pdf_text(file_bytes)
+    if ext == ".docx":
+        return _extract_docx_text(file_bytes)
+    return _extract_pptx_text(file_bytes)
+
+
+def build_context_docs(
+    pdf_text: str,
+    messages: list[dict],
+    user_id: str = "",
+    conversation_id: str = "",
+    doc_name: str = "",
+) -> list[Document]:
+    """Build context documents scoped to the authenticated user's uploaded document and chat history."""
+    base_meta = {"user_id": user_id, "conversation_id": conversation_id}
     if pdf_text.strip():
-        docs = [Document(page_content=pdf_text)]
+        docs = [
+            Document(
+                page_content=pdf_text,
+                metadata={**base_meta, "source": doc_name or "uploaded_document"},
+            )
+        ]
     else:
         docs = [
             Document(
                 page_content=(
-                    "No college notice PDF has been uploaded yet in this conversation. "
+                    "No document (PDF, DOCX, or PPTX) has been uploaded yet in this conversation. "
                     "Respond naturally, warmly, and helpfully to greetings, casual messages, "
                     "and general knowledge questions. If the user asks a college-specific "
-                    "question that requires details from a college notice (such as exam dates, "
+                    "question that requires details from a college notice or document (such as exam dates, "
                     "results, holiday schedules, or official circulars), politely inform them "
-                    "that no notice PDF is uploaded yet and ask them to attach or drag & drop "
-                    "the PDF first."
-                )
+                    "that no document is uploaded yet and ask them to attach or drag & drop "
+                    "a PDF, DOCX, or PPTX file first."
+                ),
+                metadata=base_meta,
             )
         ]
     if messages:
@@ -302,44 +376,22 @@ def build_context_docs(pdf_text: str, messages: list[dict]) -> list[Document]:
         docs.append(
             Document(
                 page_content="Previous Conversation History (use for follow-up context):\n"
-                + "\n".join(history_lines)
+                + "\n".join(history_lines),
+                metadata=base_meta,
             )
         )
     return docs
 
 
 # -----------------------------------------------------------------------------
-# Session state initialisation – persisted across reruns & browser refreshes
+# Session state initialisation – ChatManager & toast (per-user chats load after auth)
 # -----------------------------------------------------------------------------
 if "chat_manager" not in st.session_state:
     st.session_state.chat_manager = ChatManager(api_key=Config.OPENAI_API_KEY)
 
-if "chat_sessions" not in st.session_state:
-    persisted = load_persisted_store()
-    st.session_state.chat_sessions = persisted["sessions"]
-    requested_id = st.query_params.get("chat") or persisted.get("active_chat_id")
-    if requested_id and requested_id in st.session_state.chat_sessions:
-        st.session_state.current_chat_id = requested_id
-    elif st.session_state.chat_sessions:
-        latest_id = max(
-            st.session_state.chat_sessions,
-            key=lambda cid: st.session_state.chat_sessions[cid].get("updated_at", 0),
-        )
-        st.session_state.current_chat_id = latest_id
-    else:
-        create_new_session()
-
-if "current_chat_id" not in st.session_state or st.session_state.current_chat_id not in st.session_state.chat_sessions:
-    if st.session_state.chat_sessions:
-        st.session_state.current_chat_id = next(iter(st.session_state.chat_sessions))
-    else:
-        create_new_session()
-
 if "pending_toast" in st.session_state:
     toast_msg, toast_icon = st.session_state.pop("pending_toast")
     st.toast(toast_msg, icon=toast_icon)
-
-current_chat = st.session_state.chat_sessions[st.session_state.current_chat_id]
 
 # -----------------------------------------------------------------------------
 # Custom Dark ChatGPT-like CSS
@@ -535,26 +587,235 @@ st.markdown(
         border-color: #52525b;
         color: #ffffff;
     }
+
+    /* Login screen styling */
+    .login-header {
+        text-align: center;
+        margin-bottom: 1.25rem;
+    }
+    .login-brand {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.65rem;
+        margin-bottom: 0.65rem;
+    }
+    .login-brand img {
+        width: 42px;
+        height: 42px;
+        border-radius: 10px;
+        object-fit: cover;
+    }
+    .login-brand span {
+        font-size: 1.75rem;
+        font-weight: 700;
+        color: #ffffff;
+        letter-spacing: -0.02em;
+    }
+    .login-welcome-title {
+        font-size: 1.2rem;
+        font-weight: 600;
+        color: #ececec;
+        margin-bottom: 0.35rem;
+    }
+    .login-welcome-sub {
+        font-size: 0.92rem;
+        color: #a1a1aa;
+        line-height: 1.45;
+    }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
 # -----------------------------------------------------------------------------
+# Login Gate (Simple Name + Email entry)
+# -----------------------------------------------------------------------------
+def _get_logo_data_uri() -> str | None:
+    if custom_logo_path.is_file():
+        try:
+            encoded = base64.b64encode(custom_logo_path.read_bytes()).decode("ascii")
+            return f"data:image/png;base64,{encoded}"
+        except OSError:
+            pass
+    return None
+
+
+def _reset_session_context() -> None:
+    """Clear per-user session state and query params to prevent cross-user leakage."""
+    for key in (
+        "chat_sessions",
+        "current_chat_id",
+        "_pending_delete_cid",
+        "_suggested_prompt",
+    ):
+        st.session_state.pop(key, None)
+    if "chat_manager" in st.session_state:
+        st.session_state.chat_manager.reset_conversation()
+    st.query_params.clear()
+
+
+def render_login_screen() -> None:
+    """Render the centered Edusarthi AI login & registration screen."""
+    st.markdown(
+        """
+        <style>
+        section[data-testid="stSidebar"],
+        [data-testid="collapsedControl"] {
+            display: none !important;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    logo_uri = _get_logo_data_uri()
+    logo_html = f'<img src="{logo_uri}" alt="Edusarthi AI logo" />' if logo_uri else '<span style="font-size:2rem;">🎓</span>'
+
+    _, center_col, _ = st.columns([1, 1.4, 1])
+    with center_col:
+        st.markdown(
+            f"""
+            <div class="login-header">
+                <div class="login-brand">
+                    {logo_html}
+                    <span>Edusarthi AI</span>
+                </div>
+                <div class="login-welcome-title">Welcome to Edusarthi AI</div>
+                <div class="login-welcome-sub">
+                    Your smart college notice &amp; document assistant.<br/>
+                    Sign in or create a private account to continue.
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        tab_login, tab_register = st.tabs(["Login", "Create Account"])
+
+        with tab_login:
+            with st.form("login_form", clear_on_submit=False):
+                login_email = st.text_input("Email Address", placeholder="e.g. sandeep@college.edu")
+                login_password = st.text_input("Password", type="password", placeholder="Enter your password")
+                login_submit = st.form_submit_button(
+                    "Login to Edusarthi AI",
+                    type="primary",
+                    use_container_width=True,
+                )
+
+            if login_submit:
+                user, err = db.authenticate_user(login_email, login_password)
+                if err:
+                    st.error(err)
+                else:
+                    _reset_session_context()
+                    st.session_state.logged_in_user = user
+                    st.session_state.pending_toast = (f"Welcome back, {user['name']}!", "👋")
+                    st.rerun()
+
+        with tab_register:
+            with st.form("register_form", clear_on_submit=False):
+                reg_name = st.text_input("Full Name", placeholder="e.g. Sandeep Kumar")
+                reg_email = st.text_input("Email Address", placeholder="e.g. sandeep@college.edu")
+                reg_password = st.text_input("Password", type="password", placeholder="At least 6 characters")
+                reg_confirm = st.text_input("Confirm Password", type="password", placeholder="Re-enter password")
+                reg_submit = st.form_submit_button(
+                    "Create Private Account",
+                    type="primary",
+                    use_container_width=True,
+                )
+
+            if reg_submit:
+                if reg_password != reg_confirm:
+                    st.error("Passwords do not match.")
+                else:
+                    user, err = db.register_user(reg_name, reg_email, reg_password)
+                    if err:
+                        st.error(err)
+                    else:
+                        _reset_session_context()
+                        st.session_state.logged_in_user = user
+                        st.session_state.pending_toast = (f"Account created! Welcome, {user['name']}!", "🎉")
+                        st.rerun()
+
+
+if not st.session_state.get("logged_in_user"):
+    render_login_screen()
+    st.stop()
+
+logged_in_user = st.session_state["logged_in_user"]
+user_id = logged_in_user["id"]
+
+# Load ONLY this authenticated user's conversations from SQLite
+st.session_state.chat_sessions = db.list_user_conversations(user_id)
+requested_id = st.query_params.get("chat")
+if requested_id and db.get_conversation(requested_id, user_id) is not None:
+    st.session_state.current_chat_id = requested_id
+elif (
+    "current_chat_id" not in st.session_state
+    or st.session_state.current_chat_id not in st.session_state.chat_sessions
+):
+    if st.session_state.chat_sessions:
+        latest_id = max(
+            st.session_state.chat_sessions,
+            key=lambda cid: st.session_state.chat_sessions[cid].get("updated_at", 0),
+        )
+        st.session_state.current_chat_id = latest_id
+    else:
+        create_new_session(user_id)
+
+current_chat_id = st.session_state.current_chat_id
+current_chat = st.session_state.chat_sessions[current_chat_id]
+
+# -----------------------------------------------------------------------------
 # Left Sidebar – New Chat + Saved Chat History
 # -----------------------------------------------------------------------------
 with st.sidebar:
-    col_logo, col_title = st.columns([0.15, 0.85])
+    col_logo, col_title = st.columns([0.18, 0.82], gap="small")
     with col_logo:
         st.image(custom_logo_path, width=32)
     with col_title:
-        st.markdown("<h2 style='margin:0; padding-top:4px;'>Edusarthi AI</h2>", unsafe_allow_html=True)
-        if st.button("➕ New Chat", key="new_chat_btn", type="primary", use_container_width=True):
-            create_new_session()
-            st.rerun()
+        st.markdown(
+            "<h2 style='margin:0; padding-top:2px; font-size:1.35rem; line-height:1.2; white-space:nowrap;'>Edusarthi AI</h2>",
+            unsafe_allow_html=True,
+        )
+
+    if st.button("➕ New Chat", key="new_chat_btn", use_container_width=True):
+        create_new_session(user_id)
+        st.rerun()
 
     st.markdown("---")
     st.caption("Chat History")
+
+    # --- Deletion confirmation bar (renders above the chat list) ---
+    _pending_del = st.session_state.get("_pending_delete_cid")
+    if _pending_del and _pending_del in st.session_state.chat_sessions:
+        _del_title = st.session_state.chat_sessions[_pending_del].get("title") or DEFAULT_NEW_TITLE
+        st.warning(f"Delete **{_del_title}**?", icon="⚠️")
+        c_yes, c_no = st.columns(2)
+        with c_yes:
+            if st.button("🗑 Yes, delete", key="confirm_del_yes", use_container_width=True):
+                db.delete_conversation(_pending_del, user_id)
+                st.session_state.chat_sessions = db.list_user_conversations(user_id)
+                if st.session_state.current_chat_id == _pending_del:
+                    if st.session_state.chat_sessions:
+                        new_id = max(
+                            st.session_state.chat_sessions,
+                            key=lambda c: st.session_state.chat_sessions[c].get("updated_at", 0),
+                        )
+                        st.session_state.current_chat_id = new_id
+                        st.query_params["chat"] = new_id
+                    else:
+                        create_new_session(user_id)
+                st.session_state.pop("_pending_delete_cid", None)
+                st.rerun()
+        with c_no:
+            if st.button("Cancel", key="confirm_del_no", use_container_width=True):
+                st.session_state.pop("_pending_delete_cid", None)
+                st.rerun()
+    elif _pending_del:
+        # stale reference — clear it
+        st.session_state.pop("_pending_delete_cid", None)
 
     sorted_ids = sorted(
         st.session_state.chat_sessions.keys(),
@@ -568,40 +829,26 @@ with st.sidebar:
         is_active = cid == st.session_state.current_chat_id
         btn_type = "primary" if is_active else "secondary"
 
-        # Compact row: chat title + tiny popover menu
+        # Compact row: chat title + tiny delete button (hidden until hover on desktop)
         col_title, col_menu = st.columns([0.88, 0.12], gap="small")
         with col_title:
             if st.button(f"💬 {title}", key=f"hist_{cid}", type=btn_type, use_container_width=True):
-                if not is_active:
+                if not is_active and db.get_conversation(cid, user_id) is not None:
                     st.session_state.current_chat_id = cid
                     st.query_params["chat"] = cid
-                    save_persisted_store(st.session_state.chat_sessions, cid)
                     st.rerun()
         with col_menu:
-            # Popover acts as contextual menu (click/tap to open)
-            with st.popover("⋮", use_container_width=True):
-                st.markdown(f"**Delete** _{title}_?")
-                c1, c2 = st.columns(2)
-                with c1:
-                    if st.button("🗑 Yes", key=f"cdel_{cid}", use_container_width=True):
-                        del st.session_state.chat_sessions[cid]
-                        if st.session_state.current_chat_id == cid:
-                            if st.session_state.chat_sessions:
-                                new_id = max(
-                                    st.session_state.chat_sessions,
-                                    key=lambda c: st.session_state.chat_sessions[c].get("updated_at", 0),
-                                )
-                                st.session_state.current_chat_id = new_id
-                                st.query_params["chat"] = new_id
-                            else:
-                                new_id = create_new_session()
-                                st.session_state.current_chat_id = new_id
-                                st.query_params["chat"] = new_id
-                        save_persisted_store(st.session_state.chat_sessions, st.session_state.current_chat_id)
-                        st.rerun()
-                with c2:
-                    if st.button("Cancel", key=f"ccan_{cid}", use_container_width=True):
-                        st.rerun()
+            if st.button("⋮", key=f"menu_{cid}", help="Delete this chat"):
+                st.session_state._pending_delete_cid = cid
+                st.rerun()
+
+    st.markdown("---")
+    st.caption(f"👤 {logged_in_user['name']}")
+    st.caption(logged_in_user["email"])
+    if st.button("🚪 Logout", key="logout_btn", use_container_width=True):
+        st.session_state.pop("logged_in_user", None)
+        _reset_session_context()
+        st.rerun()
 
 
 # -----------------------------------------------------------------------------
@@ -618,8 +865,9 @@ if current_chat.get("pdf_name"):
 # Suggested Questions – shown only when conversation has no messages yet
 # -------------------------------------------------------------------------
 if not current_chat["messages"]:
+    safe_user_name = html.escape(logged_in_user["name"])
     st.markdown(
-        '<div class="suggestions-heading">How can I help you today?</div>',
+        f'<div class="suggestions-heading">Welcome, {safe_user_name}! How can I help you today?</div>',
         unsafe_allow_html=True,
     )
     st.markdown('<div class="suggestions-grid">', unsafe_allow_html=True)
@@ -641,13 +889,7 @@ for idx, msg in enumerate(current_chat["messages"]):
             st.markdown(msg["content"])
     with col_btn:
         if st.button("✖", key=f"del_{idx}", help="Delete this message"):
-            # Remove the selected message
-            current_chat["messages"].pop(idx)
-            current_chat["updated_at"] = time.time()
-            save_persisted_store(
-                st.session_state.chat_sessions,
-                st.session_state.current_chat_id,
-            )
+            db.delete_message_at(current_chat_id, user_id, idx)
             st.rerun()
 
 # -----------------------------------------------------------------------------
@@ -659,23 +901,25 @@ if "_suggested_prompt" in st.session_state:
     _sq_clean = re.sub(r"^[^\w]+", "", _sq).strip()
 
     if not current_chat["messages"] or current_chat.get("title") == DEFAULT_NEW_TITLE:
-        current_chat["title"] = generate_chat_title(_sq_clean)
+        db.update_conversation_title(current_chat_id, user_id, generate_chat_title(_sq_clean))
 
-    current_chat["messages"].append({"role": "user", "content": _sq_clean})
-    current_chat["updated_at"] = time.time()
-    save_persisted_store(
-        st.session_state.chat_sessions,
-        st.session_state.current_chat_id,
-    )
+    db.add_message(current_chat_id, user_id, "user", _sq_clean)
 
     with st.chat_message("user", avatar=USER_AVATAR):
         st.markdown(_sq_clean)
 
+    doc_record = db.get_conversation_document(current_chat_id, user_id)
+    doc_text = doc_record["extracted_text"] if doc_record else ""
+    doc_name = doc_record["filename"] if doc_record else ""
+
     with st.chat_message("assistant", avatar=ASSISTANT_AVATAR):
         with st.spinner("Thinking…"):
             context_docs = build_context_docs(
-                current_chat.get("pdf_text", ""),
-                current_chat["messages"][:-1],
+                doc_text,
+                current_chat["messages"],
+                user_id=user_id,
+                conversation_id=current_chat_id,
+                doc_name=doc_name,
             )
             response = st.session_state.chat_manager.generate_response(
                 query=_sq_clean,
@@ -684,21 +928,16 @@ if "_suggested_prompt" in st.session_state:
             answer = response.get("answer", "(no answer)")
             st.markdown(answer)
 
-    current_chat["messages"].append({"role": "assistant", "content": answer})
-    current_chat["updated_at"] = time.time()
-    save_persisted_store(
-        st.session_state.chat_sessions,
-        st.session_state.current_chat_id,
-    )
+    db.add_message(current_chat_id, user_id, "assistant", answer)
     st.rerun()
 
 # -----------------------------------------------------------------------------
-# Fixed Bottom Chat Input with Integrated PDF Attachment & Drag-and-Drop
+# Fixed Bottom Chat Input with Integrated Document Attachment & Drag-and-Drop
 # -----------------------------------------------------------------------------
 user_input = st.chat_input(
-    "Ask a question or drag & drop a PDF notice here…",
+    "Ask a question or drag & drop a PDF, DOCX, or PPTX here…",
     accept_file=True,
-    file_type=["pdf"],
+    file_type=["pdf", "docx", "pptx"],
     key="chat_input_box",
 )
 
@@ -707,9 +946,11 @@ if user_input is not None:
     uploaded_files = user_input.files or []
     should_rerun = False
 
-    # 1. Handle PDF attachment / drag-and-drop if provided
+    # 1. Handle document attachment / drag-and-drop if provided
     if uploaded_files:
         uploaded_file = uploaded_files[0]
+        raw_name = getattr(uploaded_file, "name", None) or "uploaded_document"
+        safe_name = Path(raw_name).name
         file_size = getattr(uploaded_file, "size", None)
         if file_size is not None and file_size > MAX_PDF_BYTES:
             st.toast("File exceeds the 200 MB limit.", icon="❌")
@@ -725,42 +966,39 @@ if user_input is not None:
                 st.toast(f"Failed to read uploaded file: {upload_err}", icon="❌")
 
             if file_bytes:
-                with st.spinner("Processing PDF notice…"):
-                    text, err = extract_text_from_uploaded(file_bytes)
+                with st.spinner("Processing document…"):
+                    text, err = extract_text_from_uploaded(file_bytes, safe_name)
                 if err:
                     st.toast(err, icon="❌")
                 else:
-                    safe_name = Path(uploaded_file.name).name if getattr(uploaded_file, "name", None) else "uploaded_notice.pdf"
-                    current_chat["pdf_text"] = text
-                    current_chat["pdf_name"] = safe_name
-                    current_chat["updated_at"] = time.time()
-                    save_persisted_store(
-                        st.session_state.chat_sessions,
-                        st.session_state.current_chat_id,
-                    )
-                    st.session_state.pending_toast = ("PDF uploaded and processed successfully!", "✅")
+                    db.upsert_conversation_document(current_chat_id, user_id, safe_name, text)
+                    st.session_state.pending_toast = (f"{safe_name} processed successfully!", "✅")
                     should_rerun = True
+            else:
+                st.toast("Uploaded file is empty.", icon="❌")
 
     # 2. Handle user text question in the SAME conversation
     if prompt:
         if not current_chat["messages"] or current_chat.get("title") == DEFAULT_NEW_TITLE:
-            current_chat["title"] = generate_chat_title(prompt)
+            db.update_conversation_title(current_chat_id, user_id, generate_chat_title(prompt))
 
-        current_chat["messages"].append({"role": "user", "content": prompt})
-        current_chat["updated_at"] = time.time()
-        save_persisted_store(
-            st.session_state.chat_sessions,
-            st.session_state.current_chat_id,
-        )
+        db.add_message(current_chat_id, user_id, "user", prompt)
 
         with st.chat_message("user", avatar=USER_AVATAR):
             st.markdown(prompt)
 
+        doc_record = db.get_conversation_document(current_chat_id, user_id)
+        doc_text = doc_record["extracted_text"] if doc_record else ""
+        doc_name = doc_record["filename"] if doc_record else ""
+
         with st.chat_message("assistant", avatar=ASSISTANT_AVATAR):
             with st.spinner("Thinking…"):
                 context_docs = build_context_docs(
-                    current_chat.get("pdf_text", ""),
-                    current_chat["messages"][:-1],
+                    doc_text,
+                    current_chat["messages"],
+                    user_id=user_id,
+                    conversation_id=current_chat_id,
+                    doc_name=doc_name,
                 )
                 response = st.session_state.chat_manager.generate_response(
                     query=prompt,
@@ -769,12 +1007,7 @@ if user_input is not None:
                 answer = response.get("answer", "(no answer)")
                 st.markdown(answer)
 
-        current_chat["messages"].append({"role": "assistant", "content": answer})
-        current_chat["updated_at"] = time.time()
-        save_persisted_store(
-            st.session_state.chat_sessions,
-            st.session_state.current_chat_id,
-        )
+        db.add_message(current_chat_id, user_id, "assistant", answer)
         st.rerun()
     elif should_rerun:
         st.rerun()
