@@ -1,3 +1,4 @@
+import html
 import io
 import json
 import os
@@ -84,9 +85,13 @@ st.markdown(
 
 
 # -----------------------------------------------------------------------------
-# Ensure Tesseract executable path – adjust if your installation differs
+# Ensure Tesseract executable path – auto-detect cross-platform (Linux / Windows)
 # -----------------------------------------------------------------------------
-pytesseract.pytesseract.tesseract_cmd = r"C:\\Program Files\\Tesseract-OCR\\tesseract.exe"
+_tesseract_bin = shutil.which("tesseract")
+if _tesseract_bin:
+    pytesseract.pytesseract.tesseract_cmd = _tesseract_bin
+elif os.name == "nt" and Path(r"C:\Program Files\Tesseract-OCR\tesseract.exe").is_file():
+    pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 
 # -----------------------------------------------------------------------------
 # Persistence & Constants
@@ -177,36 +182,50 @@ def create_new_session() -> str:
 # -----------------------------------------------------------------------------
 def extract_text_from_uploaded(file_bytes: bytes) -> tuple[str, str | None]:
     """Return extracted text and optional error message.
-    Attempts fast text extraction with PyPDF2, then falls back to OCR.
-    Provides a progress bar during OCR to give feedback for large PDFs.
+    Attempts fast text extraction with PyPDF2, then PyMuPDF text extraction,
+    and finally falls back to OCR for scanned/image PDFs.
     """
+    if not file_bytes:
+        return "", "Uploaded PDF file is empty."
+
     try:
-        pdf_stream = io.BytesIO(file_bytes)
-        # First try plain text extraction (fast)
-        reader = PyPDF2.PdfReader(pdf_stream)
-        text = "".join(p.extract_text() or "" for p in reader.pages)
-        if text.strip():
-            return text, None
-        # Reset stream for OCR
-        pdf_stream.seek(0)
-        doc = fitz.open(stream=pdf_stream.read(), filetype="pdf")
-        ocr_parts = []
-        total_pages = len(doc)
-        # Show a progress bar in the UI during OCR
-        progress = st.progress(0)
-        for page_num in range(total_pages):
-            page = doc.load_page(page_num)
-            # Reduce DPI slightly for speed (150) – still good quality
-            pix = page.get_pixmap(dpi=150)
-            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
-            ocr_parts.append(pytesseract.image_to_string(img))
-            progress.progress((page_num + 1) / total_pages)
-        # Clear progress bar after completion
-        progress.empty()
-        ocr_text = "\n".join(ocr_parts)
-        if not ocr_text.strip():
-            return "", "OCR did not extract any text."
-        return ocr_text, None
+        # 1. Fast plain-text extraction with PyPDF2
+        try:
+            reader = PyPDF2.PdfReader(io.BytesIO(file_bytes))
+            text = "".join(p.extract_text() or "" for p in reader.pages)
+            if text.strip():
+                return text, None
+        except Exception:
+            pass
+
+        # 2. Fallback to PyMuPDF (handles mobile/non-standard PDFs & renders pages for OCR)
+        with fitz.open(stream=file_bytes, filetype="pdf") as doc:
+            fitz_text = "\n".join(page.get_text() or "" for page in doc)
+            if fitz_text.strip():
+                return fitz_text, None
+
+            # 3. OCR fallback for scanned/image-only PDFs
+            ocr_cmd = pytesseract.pytesseract.tesseract_cmd
+            if not (shutil.which(ocr_cmd) or Path(ocr_cmd).is_file()):
+                return "", "Scanned PDF detected, but Tesseract OCR is not installed on the server."
+
+            ocr_parts = []
+            total_pages = len(doc)
+            progress = st.progress(0)
+            try:
+                for page_num in range(total_pages):
+                    page = doc.load_page(page_num)
+                    pix = page.get_pixmap(dpi=150)
+                    img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                    ocr_parts.append(pytesseract.image_to_string(img))
+                    progress.progress((page_num + 1) / total_pages)
+            finally:
+                progress.empty()
+
+            ocr_text = "\n".join(ocr_parts)
+            if not ocr_text.strip():
+                return "", "OCR did not extract any text."
+            return ocr_text, None
     except Exception as e:  # pragma: no cover – defensive
         return "", f"Failed to read PDF: {e}"
 
@@ -536,8 +555,9 @@ with st.sidebar:
 # Main Chat Area
 # -----------------------------------------------------------------------------
 if current_chat.get("pdf_name"):
+    safe_pdf_name = html.escape(current_chat["pdf_name"])
     st.markdown(
-        f'<div class="pdf-pill">📄 Active Notice: {current_chat["pdf_name"]}</div>',
+        f'<div class="pdf-pill">📄 Active Notice: {safe_pdf_name}</div>',
         unsafe_allow_html=True,
     )
 
@@ -641,13 +661,14 @@ if user_input is not None:
             st.toast("File exceeds the 200 MB limit.", icon="❌")
         else:
             with st.spinner("Processing PDF notice…"):
-                file_bytes = uploaded_file.read()
+                file_bytes = uploaded_file.getvalue()
                 text, err = extract_text_from_uploaded(file_bytes)
             if err:
                 st.toast(err, icon="❌")
             else:
+                safe_name = Path(uploaded_file.name).name if uploaded_file.name else "uploaded_notice.pdf"
                 current_chat["pdf_text"] = text
-                current_chat["pdf_name"] = uploaded_file.name
+                current_chat["pdf_name"] = safe_name
                 current_chat["updated_at"] = time.time()
                 save_persisted_store(
                     st.session_state.chat_sessions,

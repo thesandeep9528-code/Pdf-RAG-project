@@ -15,14 +15,30 @@ class Config:
     """
     # API Keys
     # OpenAI API key
-    OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+    # Load OpenAI API key – Streamlit Secrets take precedence over OS env vars
+    try:
+        import streamlit as st  # Streamlit is available in the deployed app
+        _secret_key = st.secrets.get("OPENAI_API_KEY")
+    except Exception:
+        _secret_key = None
+    OPENAI_API_KEY = _secret_key or os.getenv("OPENAI_API_KEY")
+    if not OPENAI_API_KEY:
+        raise ValueError(
+            "OpenAI API key not found. Set it via Streamlit secrets (OPENAI_API_KEY) or an environment variable."
+        )
 
     # Text chunking parameters
     CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "1000"))
     CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "200"))
 
     # Model settings
-    MODEL_NAME = os.getenv("MODEL_NAME", "gpt-5-mini")
+    # Load OpenAI model – Streamlit Secrets take precedence over OS env vars
+    try:
+        import streamlit as st
+        _secret_model = st.secrets.get("OPENAI_MODEL")
+    except Exception:
+        _secret_model = None
+    MODEL_NAME = _secret_model or os.getenv("MODEL_NAME", "gpt-5")
     EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
 
     # Retrieval settings
