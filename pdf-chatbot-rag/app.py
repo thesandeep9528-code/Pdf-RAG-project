@@ -657,25 +657,36 @@ if user_input is not None:
     # 1. Handle PDF attachment / drag-and-drop if provided
     if uploaded_files:
         uploaded_file = uploaded_files[0]
-        if uploaded_file.size > MAX_PDF_BYTES:
+        file_size = getattr(uploaded_file, "size", None)
+        if file_size is not None and file_size > MAX_PDF_BYTES:
             st.toast("File exceeds the 200 MB limit.", icon="❌")
         else:
-            with st.spinner("Processing PDF notice…"):
-                file_bytes = uploaded_file.getvalue()
-                text, err = extract_text_from_uploaded(file_bytes)
-            if err:
-                st.toast(err, icon="❌")
-            else:
-                safe_name = Path(uploaded_file.name).name if uploaded_file.name else "uploaded_notice.pdf"
-                current_chat["pdf_text"] = text
-                current_chat["pdf_name"] = safe_name
-                current_chat["updated_at"] = time.time()
-                save_persisted_store(
-                    st.session_state.chat_sessions,
-                    st.session_state.current_chat_id,
-                )
-                st.toast("PDF uploaded and processed successfully!", icon="✅")
-                st.rerun()
+            try:
+                if hasattr(uploaded_file, "getvalue"):
+                    file_bytes = uploaded_file.getvalue()
+                else:
+                    uploaded_file.seek(0)
+                    file_bytes = uploaded_file.read()
+            except Exception as upload_err:
+                file_bytes = b""
+                st.toast(f"Failed to read uploaded file: {upload_err}", icon="❌")
+
+            if file_bytes:
+                with st.spinner("Processing PDF notice…"):
+                    text, err = extract_text_from_uploaded(file_bytes)
+                if err:
+                    st.toast(err, icon="❌")
+                else:
+                    safe_name = Path(uploaded_file.name).name if getattr(uploaded_file, "name", None) else "uploaded_notice.pdf"
+                    current_chat["pdf_text"] = text
+                    current_chat["pdf_name"] = safe_name
+                    current_chat["updated_at"] = time.time()
+                    save_persisted_store(
+                        st.session_state.chat_sessions,
+                        st.session_state.current_chat_id,
+                    )
+                    st.session_state.pending_toast = ("PDF uploaded and processed successfully!", "✅")
+                    should_rerun = True
 
     # 2. Handle user text question in the SAME conversation
     if prompt:
