@@ -75,18 +75,54 @@ st.markdown(
             width: 100% !important;
         }
     }
-    /* ---- Compact chat-history rows ---- */
-    /* Each chat-history row: show ⋮ only on hover (desktop) */
-    .chat-hist-row { position: relative; }
-    .chat-hist-row .menu-col { opacity: 0; transition: opacity 0.15s; }
-    .chat-hist-row:hover .menu-col { opacity: 1; }
-    /* On touch devices the ⋮ is always visible (no hover) */
-    @media (hover: none) {
-        .chat-hist-row .menu-col { opacity: 1; }
+    /* ---- Compact chat-history rows (desktop + mobile) ---- */
+    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]) {
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        gap: 0.2rem !important;
+        margin-bottom: -0.35rem !important;
     }
-    /* Compact padding for sidebar popover delete button */
-    .del-confirm-box { padding: 0.5rem; }
-    .del-confirm-box p { margin: 0 0 0.5rem 0; font-size: 0.85rem; }
+    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]) > [data-testid="stColumn"]:first-child {
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        width: auto !important;
+    }
+    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]) > [data-testid="stColumn"]:last-child {
+        flex: 0 0 32px !important;
+        min-width: 32px !important;
+        width: 32px !important;
+    }
+    section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]) .stButton > button {
+        padding: 0.3rem 0.5rem !important;
+        min-height: 2rem !important;
+        justify-content: flex-start !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        white-space: nowrap !important;
+    }
+    section[data-testid="stSidebar"] [data-testid="stPopover"] > button {
+        padding: 0.25rem 0.3rem !important;
+        min-height: 2rem !important;
+        border: none !important;
+        background: transparent !important;
+    }
+    /* Desktop: reveal ⋮ menu on hover or focus */
+    @media (hover: hover) {
+        section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]) > [data-testid="stColumn"]:last-child {
+            opacity: 0;
+            transition: opacity 0.15s ease;
+        }
+        section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]):hover > [data-testid="stColumn"]:last-child,
+        section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]):focus-within > [data-testid="stColumn"]:last-child {
+            opacity: 1;
+        }
+    }
+    /* Touch devices: keep compact inline ⋮ accessible without extra row */
+    @media (hover: none) {
+        section[data-testid="stSidebar"] [data-testid="stHorizontalBlock"]:has([data-testid="stPopover"]) > [data-testid="stColumn"]:last-child {
+            opacity: 0.75;
+        }
+    }
     </style>
     """,
     unsafe_allow_html=True,
