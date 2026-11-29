@@ -131,5 +131,7 @@ The diagram shows how uploaded PDFs flow through processing, chunking, embedding
 | 10 | Streamlit Cloud boot error (missing app.py, deps, logo) | Files in subfolder, missing deps, bad logo path | Move files to repo root, update `requirements.txt`, use `static/logo_small.png` | Cloud deployment succeeds
 | 11 | Sidebar UI mismatched (delete buttons, email, logout) | Plain captions & unstyled buttons | Add dark UI CSS, user card, centered logout, `.com` placeholder | Consistent UI
 
+## 🎥 Live Project Demo
 
+[▶️ Watch Edusarthi AI Demo](https://pdf-rag-project-esopyklerxexjq5luzrappq.streamlit.app/)
 
