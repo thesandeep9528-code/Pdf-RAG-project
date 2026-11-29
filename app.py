@@ -400,6 +400,20 @@ st.markdown(
         color: #ececec;
     }
 
+    /* Hide Streamlit footer, menu, and bottom-right badges/profile links */
+    #MainMenu { visibility: hidden; }
+    footer { visibility: hidden; display: none !important; }
+    [data-testid="stToolbar"],
+    [data-testid="stDecoration"],
+    [data-testid="stStatusWidget"],
+    [data-testid="manage-app-button"],
+    [class*="viewerBadge"],
+    [class*="profileContainer"],
+    [class*="profilePreview"],
+    a[href*="streamlit.io/cloud"] {
+        display: none !important;
+    }
+
     /* Main container spacing so messages never hide behind fixed bottom input */
     .main .block-container {
         max-width: 860px;

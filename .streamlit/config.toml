@@ -7,3 +7,6 @@ textColor = "#ececec"
 
 [server]
 maxUploadSize = 200
+
+[client]
+toolbarMode = "minimal"
