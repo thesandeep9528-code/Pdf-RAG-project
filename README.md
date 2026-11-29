@@ -18,14 +18,17 @@ A **Retrieval‑Augmented Generation (RAG) chatbot** that answers user questions
 
 ## Project Structure
 ```
-pdf-chatbot-rag/
-├─ app.py                 # Streamlit entry point
-├─ .env.example           # Template for environment variables
-├─ .gitignore             # Excludes .env from Git
-├─ requirements.txt       # Python dependencies
-└─ src/
-   ├─ chat.py            # ChatManager (LLM, retrieval chain, memory)
-   └─ config.py          # Central configuration loader
+# Repository root
+├─ app.py                     # Streamlit entry point
+├─ .env.example               # Template for environment variables
+├─ .gitignore                 # Excludes .env and other generated files
+├─ requirements.txt           # Python dependencies
+├─ Dockerfile                 # Container definition
+├─ src/                       # Core application code
+│   ├─ chat.py                # Chat manager (LLM, retrieval chain, memory)
+│   └─ config.py              # Central configuration loader
+├─ static/                    # Assets (logo, CSS, etc.)
+└─ .streamlit/                # Streamlit configuration (toolbar, theme)
 ```
 > The `src/processor.py` and `src/embedding.py` modules are imported by `app.py` but are bundled inside the original repository; they are available after installing the dependencies.
 
