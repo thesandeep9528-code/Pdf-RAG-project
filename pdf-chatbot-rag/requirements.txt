@@ -1,6 +1,12 @@
 streamlit
 langchain-openai
 langchain-classic
-chromadb
+langchain-core
 openai
 python-dotenv
+python-docx
+python-pptx
+PyPDF2
+pymupdf
+pytesseract
+Pillow
