@@ -440,6 +440,87 @@ st.markdown(
         font-weight: 600;
     }
 
+    /* Sidebar user profile card & logout button */
+    section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] {
+        display: flex;
+        flex-direction: column;
+        min-height: calc(100vh - 4rem);
+    }
+    section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] > div {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+    }
+    section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"]:has(> .stElementContainer .sidebar-user-footer),
+    section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"] > div:has(.sidebar-user-card) {
+        margin-top: auto;
+        padding-top: 0.75rem;
+    }
+    .sidebar-user-footer {
+        border-top: 1px solid #2b2b2b;
+        padding-top: 0.75rem;
+    }
+    .sidebar-user-card {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        background-color: #1f2026;
+        border: 1px solid #2e3039;
+        border-radius: 12px;
+        padding: 0.58rem 0.72rem;
+        margin-bottom: 0.55rem;
+    }
+    .sidebar-user-avatar {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #10a37f, #0d8a6a);
+        color: #ffffff;
+        font-weight: 700;
+        font-size: 0.92rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .sidebar-user-info {
+        min-width: 0;
+        flex: 1;
+    }
+    .sidebar-user-name {
+        color: #f4f4f5;
+        font-size: 0.87rem;
+        font-weight: 600;
+        line-height: 1.25;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .sidebar-user-email {
+        color: #a1a1aa;
+        font-size: 0.75rem;
+        line-height: 1.3;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    section[data-testid="stSidebar"] div:has(.sidebar-user-card) .stButton > button {
+        justify-content: center !important;
+        text-align: center !important;
+        background-color: #26272e !important;
+        color: #e4e4e7 !important;
+        border: 1px solid #3a3b45 !important;
+        border-radius: 10px !important;
+        font-weight: 500 !important;
+        padding: 0.45rem 0.85rem !important;
+        transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+    }
+    section[data-testid="stSidebar"] div:has(.sidebar-user-card) .stButton > button:hover {
+        background-color: rgba(239, 68, 68, 0.15) !important;
+        border-color: rgba(239, 68, 68, 0.48) !important;
+        color: #fca5a5 !important;
+    }
+
     /* Chat message bubbles: User on RIGHT, Assistant on LEFT */
     div[data-testid="stChatMessage"] {
         padding: 0.9rem 1.15rem;
@@ -837,13 +918,28 @@ with st.sidebar:
                 st.session_state._pending_delete_cid = cid
                 st.rerun()
 
-    st.markdown("---")
-    st.caption(f"👤 {logged_in_user['name']}")
-    st.caption(logged_in_user["email"])
-    if st.button("🚪 Logout", key="logout_btn", use_container_width=True):
-        st.session_state.pop("logged_in_user", None)
-        _reset_session_context()
-        st.rerun()
+    with st.container():
+        safe_name = html.escape(logged_in_user["name"])
+        safe_email = html.escape(logged_in_user["email"])
+        initial = html.escape((logged_in_user["name"].strip()[:1] or "U").upper())
+        st.markdown(
+            f"""
+            <div class="sidebar-user-footer">
+                <div class="sidebar-user-card">
+                    <div class="sidebar-user-avatar">{initial}</div>
+                    <div class="sidebar-user-info">
+                        <div class="sidebar-user-name">{safe_name}</div>
+                        <div class="sidebar-user-email" title="{safe_email}">{safe_email}</div>
+                    </div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if st.button("🚪 Logout", key="logout_btn", use_container_width=True):
+            st.session_state.pop("logged_in_user", None)
+            _reset_session_context()
+            st.rerun()
 
 
 # -----------------------------------------------------------------------------
