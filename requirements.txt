@@ -1,0 +1,12 @@
+streamlit
+langchain-openai
+langchain-classic
+langchain-core
+openai
+python-dotenv
+python-docx
+python-pptx
+PyPDF2
+pymupdf
+pytesseract
+Pillow
