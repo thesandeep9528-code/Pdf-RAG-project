@@ -690,7 +690,7 @@ def render_login_screen() -> None:
 
         with tab_login:
             with st.form("login_form", clear_on_submit=False):
-                login_email = st.text_input("Email Address", placeholder="e.g. sandeep@college.edu")
+                login_email = st.text_input("Email Address", placeholder="e.g. sandeep@gmail.com")
                 login_password = st.text_input("Password", type="password", placeholder="Enter your password")
                 login_submit = st.form_submit_button(
                     "Login to Edusarthi AI",
@@ -711,7 +711,7 @@ def render_login_screen() -> None:
         with tab_register:
             with st.form("register_form", clear_on_submit=False):
                 reg_name = st.text_input("Full Name", placeholder="e.g. Sandeep Kumar")
-                reg_email = st.text_input("Email Address", placeholder="e.g. sandeep@college.edu")
+                reg_email = st.text_input("Email Address", placeholder="e.g. sandeep@gmail.com")
                 reg_password = st.text_input("Password", type="password", placeholder="At least 6 characters")
                 reg_confirm = st.text_input("Confirm Password", type="password", placeholder="Re-enter password")
                 reg_submit = st.form_submit_button(
